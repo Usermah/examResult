@@ -1,9 +1,19 @@
 {% extends "base.html" %}
+{% load extra_filters %}
 {% block title %}All Results{% endblock %}
 
 {% block content %}
+
+<h1 style="text-align:center; margin-bottom:5px; font-size:28px; font-weight:bold;">
+  {{ school_name }}
+</h1>
+
+<p style="text-align:center; margin-bottom:25px; font-size:16px;">
+  {{ report_description }}
+</p>
+
 <h2 style="text-align:center;margin-bottom:20px;">
-  All Results (Grouped by Class & Subject)
+  All Results (Grouped by Class)
 </h2>
 
 <div style="text-align:right;margin-bottom:15px;">
@@ -15,41 +25,63 @@
 
 {% if classes %}
   {% for cls in classes %}
-    <div style="margin-bottom:35px;">
+    <div style="margin-bottom:40px;">
       <h3 style="margin-bottom:10px;">
-        Class: {{ cls.class_name }} —
-        Average: {{ cls.average|floatformat:2 }}
+        Class: {{ cls.class_name }} — Average: {{ cls.average|floatformat:2 }}
       </h3>
 
-      {% for subject, results in cls.subjects.items %}
-        <h4 style="margin:15px 0 8px 0;">{{ subject }}</h4>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:25px;">
+        <thead>
+          <tr style="background:#f2f2f2;">
+            <th style="border:1px solid #ddd;padding:8px;text-align:left;">Student</th>
 
-        <table style="width:100%;border-collapse:collapse;margin-bottom:20px;">
-          <thead>
-            <tr style="background:#f2f2f2;">
-              <th style="border:1px solid #ddd;padding:8px;text-align:left;">Student</th>
-              <th style="border:1px solid #ddd;padding:8px;text-align:center;">Total Score</th>
-              <th style="border:1px solid #ddd;padding:8px;text-align:center;">Grade</th>
-              <th style="border:1px solid #ddd;padding:8px;text-align:center;">Term</th>
-              <th style="border:1px solid #ddd;padding:8px;text-align:center;">Session</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for r in results %}
-            <tr>
-              <td style="border:1px solid #ddd;padding:8px;">
-                {{ r.student.first_name }} {{ r.student.last_name }}
-                {% if r.student.reg_no %} — <small>{{ r.student.reg_no }}</small>{% endif %}
-              </td>
-              <td style="border:1px solid #ddd;padding:8px;text-align:center;">{{ r.total_score }}</td>
-              <td style="border:1px solid #ddd;padding:8px;text-align:center;">{{ r.grade }}</td>
-              <td style="border:1px solid #ddd;padding:8px;text-align:center;">{{ r.term }}</td>
-              <td style="border:1px solid #ddd;padding:8px;text-align:center;">{{ r.session }}</td>
-            </tr>
+            {% for subject in cls.all_subjects %}
+              <th style="border:1px solid #ddd;padding:8px;text-align:center;">{{ subject }}</th>
             {% endfor %}
-          </tbody>
-        </table>
-      {% endfor %}
+
+            <th style="border:1px solid #ddd;padding:8px;text-align:center;">Total Score</th>
+            <th style="border:1px solid #ddd;padding:8px;text-align:center;">Final Grade</th>
+            <th style="border:1px solid #ddd;padding:8px;text-align:center;">Term</th>
+            <th style="border:1px solid #ddd;padding:8px;text-align:center;">Session</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for student in cls.students %}
+          <tr>
+            <td style="border:1px solid #ddd;padding:8px;">
+              {{ student.first_name }} {{ student.last_name }}
+              {% if student.reg_no %}<br><small>{{ student.reg_no }}</small>{% endif %}
+            </td>
+
+            {% for subject in cls.all_subjects %}
+              {% with result=student.results_by_subject|dict_get:subject %}
+                {% if result %}
+                  <td style="border:1px solid #ddd;padding:8px;text-align:center;">
+                    {{ result.score }}<br>
+                    <small>({{ result.grade }})</small>
+                  </td>
+                {% else %}
+                  <td style="border:1px solid #ddd;padding:8px;text-align:center;color:#999;">–</td>
+                {% endif %}
+              {% endwith %}
+            {% endfor %}
+
+            <td style="border:1px solid #ddd;padding:8px;text-align:center;">
+              {{ student.total_score|floatformat:2 }}
+            </td>
+            <td style="border:1px solid #ddd;padding:8px;text-align:center;">
+              {{ student.final_grade }}
+            </td>
+            <td style="border:1px solid #ddd;padding:8px;text-align:center;">
+              {{ cls.term }}
+            </td>
+            <td style="border:1px solid #ddd;padding:8px;text-align:center;">
+              {{ cls.session }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
   {% endfor %}
 {% else %}

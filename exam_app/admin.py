@@ -1,9 +1,17 @@
 from django.contrib import admin
 from .models import TeacherProfile, Student, Subject, Result
 
+admin.site.site_header = "Admin Panel"
+admin.site.site_title = "Admin Panel"
+admin.site.index_title = "Welcome to the Admin Panel"
+
 @admin.register(TeacherProfile)
 class TeacherProfileAdmin(admin.ModelAdmin):
-    list_display = ('name', 'phone', 'class_level', 'is_eo')
+    list_display = ('name', 'phone', 'class_level', 'exam_officer')
+
+    @admin.display(description="Exam Officer")
+    def exam_officer(self, obj):
+        return obj.is_eo
 
 @admin.register(Student)
 class StudentAdmin(admin.ModelAdmin):

@@ -1,13 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Input Results{% endblock %}
+
 {% block content %}
 <h2>Enter Result</h2>
+
+{% if messages %}
+  <ul style="color:green;">
+    {% for message in messages %}
+      <li>{{ message }}</li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
 <form method="post">
   {% csrf_token %}
   {{ form.as_p }}
   <button type="submit">Save Result</button>
 </form>
+
 <a href="{% url 'teacher_dashboard' %}">Back</a>
 {% endblock %}
-
-

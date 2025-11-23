@@ -98,6 +98,9 @@ def input_results(request):
     teacher = get_logged_in_teacher(request)
     if not teacher:
         return redirect('teacher_login')
+
+    # Defaults for pre-filling
+    initial_data = {}
     if request.method == 'POST':
         form = ResultForm(request.POST)
         if form.is_valid():
@@ -107,17 +110,30 @@ def input_results(request):
             else:
                 result.entered_by = teacher
                 result.save()
-                messages.success(request, "Result saved successfully.")
-                return redirect('teacher_dashboard')
+                messages.success(request, f"Result for {result.student} saved successfully.")
+
+                # Keep Term, Session, Subject
+                initial_data = {
+                    'term': form.cleaned_data['term'],
+                    'session': form.cleaned_data['session'],
+                    'subject': form.cleaned_data['subject'].id
+                }
+
+                # Reset student and score fields
+                form = ResultForm(initial=initial_data)
+        else:
+            messages.error(request, "Please fix the errors below.")
     else:
-        form = ResultForm()
-        form.fields['student'].queryset = Student.objects.filter(class_level=teacher.class_level)
-        form.fields['subject'].queryset = Subject.objects.all()
+        form = ResultForm(initial=initial_data)
+
+    # Limit student queryset to teacher's class
+    form.fields['student'].queryset = Student.objects.filter(class_level=teacher.class_level)
+    form.fields['subject'].queryset = Subject.objects.all()
+
     return render(request, 'input_results.html', {
         'form': form,
-        'teacher': teacher  # ✅ added
+        'teacher': teacher
     })
-
 # EO: View All Resultsfrom django.db.models import Sum, Avg
 # from django.shortcuts import render, redirect
 from django.http import HttpResponse
@@ -155,59 +171,89 @@ def view_all_results(request):
             ])
         return response
 
-    # Normal page render: group by class -> subject -> [results]
+    # Normal page render: group by class -> subjects and prepare full student data
     results_qs = Result.objects.select_related('student', 'subject').order_by(
-        'student__class_level', 'subject__name', 'student__last_name', 'student__first_name'
+        'student__class_level', 'student__last_name', 'student__first_name', 'subject__name'
     )
 
-    grouped_temp = {}  # temporary structure: { class_name: { subject_name: [result, ...] } }
-    for r in results_qs:
-        class_name = r.student.class_level or "Unknown"
-        subject_name = r.subject.name if r.subject else "Unknown"
-        grouped_temp.setdefault(class_name, {}).setdefault(subject_name, []).append(r)
+    # Get all subjects
+    all_subjects = list(Subject.objects.values_list('name', flat=True).order_by('name'))
 
-    # Convert grouped_temp to a list of class dicts with averages to make template access easy
-    classes = []
-    for class_name, subjects in grouped_temp.items():
-        # collect all total_score values for this class to compute average
-        scores = []
-        for subject_results in subjects.values():
-            for rr in subject_results:
-                try:
-                    scores.append(float(rr.total_score))
-                except Exception:
-                    # fallback if Decimal or None etc.
-                    try:
-                        scores.append(float(str(rr.total_score)))
-                    except Exception:
-                        pass
-        average = (sum(scores) / len(scores)) if scores else 0
-        classes.append({
-            'class_name': class_name,
-            'average': average,
-            'subjects': subjects  # dict: subject_name -> [Result,...]
+    # Group results by class
+    classes = {}
+    for r in results_qs:
+        cls_name = r.student.class_level or "Unknown"
+        if cls_name not in classes:
+            classes[cls_name] = {
+                'class_name': cls_name,
+                'students': {},
+                'term': r.term,
+                'session': r.session,
+                'scores': []
+            }
+
+        # Track all students in class
+        stu = r.student
+        if stu.id not in classes[cls_name]['students']:
+            classes[cls_name]['students'][stu.id] = {
+                'first_name': stu.first_name,
+                'last_name': stu.last_name,
+                'reg_no': stu.reg_no,
+                'results_by_subject': {},
+                'total_score': 0,
+                'final_grade': ''
+            }
+
+        # Add result per subject
+        classes[cls_name]['students'][stu.id]['results_by_subject'][r.subject.name] = {
+            'score': r.total_score,
+            'grade': r.grade
+        }
+
+        # Update student total score
+        classes[cls_name]['students'][stu.id]['total_score'] += float(r.total_score)
+
+        # Track for class average
+        classes[cls_name]['scores'].append(float(r.total_score))
+
+    # Compute final grade per student
+    for cls_data in classes.values():
+        for stu in cls_data['students'].values():
+            total = stu['total_score']
+            if total >= 70:
+                stu['final_grade'] = 'A'
+            elif total >= 60:
+                stu['final_grade'] = 'B'
+            elif total >= 50:
+                stu['final_grade'] = 'C'
+            elif total >= 45:
+                stu['final_grade'] = 'D'
+            elif total >= 40:
+                stu['final_grade'] = 'E'
+            else:
+                stu['final_grade'] = 'F'
+
+    # Convert classes to list for template
+    classes_list = []
+    for cls_name, cls_data in classes.items():
+        classes_list.append({
+            'class_name': cls_name,
+            'students': list(cls_data['students'].values()),
+            'all_subjects': all_subjects,
+            'term': cls_data['term'],
+            'session': cls_data['session'],
+            'average': sum(cls_data['scores']) / len(cls_data['scores']) if cls_data['scores'] else 0
         })
 
-    # optional: sort classes by name
-    classes.sort(key=lambda c: c['class_name'])
+    # Sort classes by name
+    classes_list.sort(key=lambda c: c['class_name'])
 
     return render(request, 'eo_view_results.html', {
-        'classes': classes,
+        'classes': classes_list,
         'teacher': teacher,
+        'school_name': "Demonstration Secondary School (DSS), ABU Zaria",
+        'report_description': "Overall Examination Report Sheet"
     })
-
-# EO: Compile Results
-# def compile_results(request):
-#     teacher = get_logged_in_teacher(request)
-#     if not teacher:
-#         return redirect('teacher_login')
-#     if not teacher.is_eo:
-#         messages.error(request, "Access denied. EO only.")
-#         return redirect('teacher_dashboard')
-#     return render(request, 'eo_compile_results.html', {
-#         'teacher': teacher
-#     })
-
 def graded_students(request):
     teacher = get_logged_in_teacher(request)
     if not teacher:

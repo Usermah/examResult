@@ -21,7 +21,12 @@ class TeacherProfile(models.Model):
     name = models.CharField(max_length=150, blank=True)  # full name
     phone = models.CharField(max_length=20, blank=True)
     class_level = models.CharField(max_length=3, choices=CLASS_CHOICES, blank=True)
-    is_eo = models.BooleanField(default=False, help_text="Check if this user is an Examination Officer (EO)")
+    is_eo = models.BooleanField(
+    "Exam Officer",
+    default=False,
+    help_text="Check if this user is an Examination Officer (EO)"
+)
+
     password = models.CharField(max_length=128, blank=True)  # hashed password
 
     def set_password(self, raw_password):

@@ -104,7 +104,7 @@ a {
 
 /* Background image */
 .bg-image {
-  background-image: url("../images/go.jpg"); /* make sure folder is 'images' */
+  background-image: url("../images/no.png"); /* make sure folder is 'images' */
   background-size: cover; 
   background-repeat: no-repeat;
   background-position: center;
